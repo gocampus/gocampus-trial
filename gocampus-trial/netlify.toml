@@ -1,0 +1,16 @@
+# 고캠퍼스 AI 맞춤 지문 체험 페이지 (메인 사이트와 별도 Netlify 프로젝트)
+[build]
+  # 공개 폴더: 체험 페이지 파일이 들어갑니다.
+  publish = "site"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  # 프롬프트 파일은 공개 폴더 밖에 두고, 서버 함수에만 포함시킵니다.
+  included_files = ["prompts/**"]
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
