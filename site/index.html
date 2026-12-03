@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>고캠퍼스 | 우리 아이 맞춤 지문 체험</title>
+  <meta name="description" content="자녀가 좋아하는 관심사와 학년만 고르면 AI가 문해력 지문을 바로 만들어 드려요.">
+  <meta name="theme-color" content="#FAFCFF">
+
+  <!-- 카카오톡·문자 공유 시 보이는 미리보기 카드 -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="고캠퍼스">
+  <meta property="og:title" content="우리 아이 맞춤 지문, 지금 바로 만들어 보세요">
+  <meta property="og:description" content="관심사와 학년만 고르면 AI가 문해력 지문을 바로 만들어 드려요. 하루 10분 문해력 트레이닝, 고캠퍼스">
+  <meta property="og:url" content="https://gocampusone.netlify.app/">
+  <meta property="og:image" content="https://gocampusone.netlify.app/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="trial.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <button type="button" class="icon-btn" id="backBtn" aria-label="이전 단계로" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <a class="brand" href="https://gocampusedu.netlify.app/" aria-label="고캠퍼스 홈으로"><img src="logo.png" alt="gocampus" width="119" height="30"></a>
+      <span class="topbar-spacer" aria-hidden="true"></span>
+    </header>
+
+    <div class="steps" id="steps" aria-hidden="true">
+      <div class="steps-bar"><i></i><i></i><i></i></div>
+      <span class="steps-text" id="stepsText">1 / 3</span>
+    </div>
+
+    <main class="screens">
+      <!-- ① 관심사 선택 -->
+      <section class="screen screen-center" id="s-interest" data-screen="interest">
+        <p class="eyebrow">AI 맞춤 지문 체험</p>
+        <h1 class="q" tabindex="-1">자녀가 요즘<br><em>관심있어 하는 것</em>은 무엇인가요?</h1>
+        <div class="tiles" id="tiles"></div>
+        <button type="button" class="btn btn-outline btn-block custom-btn" id="customBtn">그 외 <small>(직접 입력)</small></button>
+      </section>
+
+      <!-- ② 구체적으로 입력 -->
+      <section class="screen screen-center" id="s-detail" data-screen="detail" hidden>
+        <h1 class="q" tabindex="-1">자녀의 관심사를<br><em>좀 더 구체적으로</em><br>적어주실 수 있나요?</h1>
+        <p class="picked" id="pickedChip"></p>
+        <div class="field">
+          <label for="detail" class="sr-only">자녀의 관심사를 구체적으로 적어 주세요</label>
+          <textarea id="detail" rows="3" maxlength="100" placeholder="자녀가 좋아하는 것을 자유롭게 적어 주세요"></textarea>
+          <div class="field-foot">
+            <span id="detailHint">선택 입력이에요</span>
+            <span id="detailCount">0/100</span>
+          </div>
+        </div>
+        <ul class="examples">
+          <li>ex. 요즘 리센느라는 그룹에 푹 빠져 있어요</li>
+          <li>ex. 로블록스 게임을 하는 것을 정말 좋아해요</li>
+        </ul>
+        <p class="note">아이 이름·학교 같은 개인정보는 적지 않아도 돼요</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="detailNext">다음</button>
+        </div>
+      </section>
+
+      <!-- ③ 학년 선택 -->
+      <section class="screen screen-center" id="s-grade" data-screen="grade" hidden>
+        <h1 class="q" tabindex="-1">마지막으로<br><em>자녀의 학년</em>을 선택해 주세요!</h1>
+        <div class="select-wrap">
+          <label for="grade" class="sr-only">자녀의 학년</label>
+          <select id="grade">
+            <option value="" disabled selected>학년 선택</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="generateBtn" disabled>지문 생성하기</button>
+        </div>
+        <p class="trial-count" id="gradeRemain"></p>
+      </section>
+
+      <!-- ④ 생성 중 -->
+      <section class="screen screen-center" id="s-loading" data-screen="loading" hidden>
+        <div id="loadingBox" class="loading">
+          <h1 class="q" tabindex="-1">AI가 지문을<br>열심히 생성하고 있어요!</h1>
+          <div class="spinner" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M40 24a16 16 0 0 1-27.3 11.3"/>
+              <path d="M8 24A16 16 0 0 1 35.3 12.7"/>
+              <path d="M35.5 4.5v8.5H27"/>
+              <path d="M12.5 43.5V35H21"/>
+            </svg>
+          </div>
+          <p class="loading-msg" id="loadingMsg" aria-live="polite">관심사에 맞는 글감을 찾고 있어요</p>
+        </div>
+        <div id="errorBox" class="error-box" hidden>
+          <div class="error-icon" aria-hidden="true">!</div>
+          <h1 class="q" id="errorTitle" tabindex="-1">지문을 만들지 못했어요</h1>
+          <p class="error-msg" id="errorMsg">잠시 후 다시 시도해 주세요.</p>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="retryBtn">다시 시도</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-soft" id="restartBtn">다시 입력하기</button>
+        </div>
+      </section>
+
+      <!-- ⑤ 완성된 지문 -->
+      <section class="screen screen-result" id="s-result" data-screen="result" hidden>
+        <div class="result-head">
+          <h1 class="q" id="resultHeading" tabindex="-1"><em>완성된 지문</em>을 확인해 보세요!</h1>
+        </div>
+
+        <div class="passage-band" id="passageBand">
+          <div class="passage-meta" id="passageMeta"></div>
+          <h2 class="passage-title"><span class="bulb" aria-hidden="true">💡</span><span id="passageTitle"></span></h2>
+          <article class="passage-card">
+            <div class="passage-body" id="passageBody"></div>
+            <div class="passage-tools">
+              <button type="button" class="tool" id="copyBtn" aria-label="지문 복사하기">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+                <span>복사</span>
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <div class="cta" id="cta">
+          <p class="cta-lead" id="ctaLead"></p>
+          <ul class="checks">
+            <li><span class="check-dot" aria-hidden="true">✓</span>관심사·수준에 맞춘 지문 매일 1개</li>
+            <li><span class="check-dot" aria-hidden="true">✓</span>지문과 연계한 문해력 문제</li>
+            <li><span class="check-dot" aria-hidden="true">✓</span>담당 멘토의 서술형 1:1 첨삭</li>
+          </ul>
+
+          <div class="limit-note" id="limitNote" hidden>
+            <strong>무료 체험 지문 3회를 모두 사용했어요</strong>
+            <span>신청하면 매일 새로운 지문을 받아볼 수 있어요</span>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-cta" id="applyBtn">1주일 무료체험 신청하기</button>
+          <p class="cta-sub" id="ctaSub" hidden></p>
+
+          <div class="remake" id="remakeBox">
+            <button type="button" class="btn btn-outline" id="remakeBtn">다른 주제로 하나 더 만들기</button>
+            <p class="trial-count" id="remainText"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 신청 팝업 -->
+  <div class="modal" id="applyModal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="applyTitle">
+      <span class="grabber" aria-hidden="true"></span>
+      <button type="button" class="icon-btn modal-close" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <div id="applyFormView">
+        <h2 class="modal-title" id="applyTitle">1주일 무료체험 신청</h2>
+        <form id="applyForm" novalidate>
+          <fieldset class="summary">
+            <legend>체험 정보</legend>
+            <div class="summary-row">
+              <label for="apGrade">학년</label>
+              <div class="mini-select">
+                <select id="apGrade"></select>
+              </div>
+            </div>
+            <div class="summary-row">
+              <span class="summary-label">관심사</span>
+              <span class="summary-value" id="apInterest">-</span>
+            </div>
+          </fieldset>
+
+          <div class="form-field">
+            <label for="apName">학생명 <b aria-hidden="true">*</b></label>
+            <input id="apName" name="studentName" type="text" maxlength="20" autocomplete="off" placeholder="자녀의 이름" required>
+            <p class="field-error" id="apNameError" hidden>이름을 2~20자로 입력해 주세요.</p>
+          </div>
+
+          <div class="form-field">
+            <label for="apPhone">보호자 연락처 <b aria-hidden="true">*</b></label>
+            <input id="apPhone" name="phone" type="tel" inputmode="numeric" maxlength="13" autocomplete="tel" placeholder="010-0000-0000" required>
+            <p class="field-error" id="apPhoneError" hidden>휴대폰 번호를 정확히 입력해 주세요.</p>
+          </div>
+
+          <!-- 스팸 방지용 숨은 입력칸 (사람에게는 보이지 않음) -->
+          <div class="hp" aria-hidden="true">
+            <label>웹사이트 <input id="apWebsite" name="website" type="text" tabindex="-1" autocomplete="off"></label>
+          </div>
+
+          <div class="consent">
+            <div class="consent-row">
+              <label class="check">
+                <input type="checkbox" id="apConsent">
+                <span class="check-box" aria-hidden="true"></span>
+                <span>(필수) 개인정보 수집·이용 동의</span>
+              </label>
+              <button type="button" class="link-btn" id="consentToggle" aria-expanded="false" aria-controls="consentDetail">내용 보기</button>
+            </div>
+            <div class="consent-detail" id="consentDetail" hidden>
+              <dl>
+                <dt>수집 항목</dt><dd>학생명, 보호자 연락처, 자녀의 학년, 자녀의 관심사(상세 내용 포함)</dd>
+                <dt>수집 목적</dt><dd>신청 접수 및 안내, 맞춤형 지문 제공</dd>
+                <dt>보유 기간</dt><dd>수집일로부터 1년 후 파기</dd>
+              </dl>
+              <p>신청자는 자녀의 보호자(법정대리인)로서 위 내용에 동의합니다.</p>
+              <p>동의를 거부할 수 있으나, 거부 시 신청이 제한됩니다.</p>
+            </div>
+          </div>
+
+          <p class="form-error" id="apError" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" id="apSubmit" disabled>신청하기</button>
+        </form>
+      </div>
+
+      <div id="applyDoneView" class="done" hidden>
+        <div class="done-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </div>
+        <h2 class="modal-title" id="doneTitle">신청이 완료되었어요</h2>
+        <p class="done-msg" id="doneMsg">입력하신 연락처로 무료체험 안내를 보내 드릴게요.</p>
+        <button type="button" class="btn btn-primary btn-block" data-close>확인</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="apply-modal.js"></script>
+  <script src="trial.js"></script>
+</body>
+</html>
