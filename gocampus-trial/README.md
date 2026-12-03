@@ -3,7 +3,7 @@
 학부모가 자녀의 관심사와 학년을 고르면 AI가 바로 지문을 만들어 보여 주고, 결과 화면에서 1주일 무료체험 신청을 받는 페이지입니다.
 신청 내역은 메인 사이트와 별개로 Google 스프레드시트에 기록됩니다.
 
-- 체험 페이지 주소: `https://gocampus-trial.netlify.app/` (메인 사이트와 별도 Netlify 프로젝트)
+- 체험 페이지 주소: `https://gocampusone.netlify.app/` (메인 사이트와 별도 Netlify 프로젝트)
 - 메인 사이트: `https://gocampusedu.netlify.app/` (이 프로젝트를 배포해도 메인 사이트는 바뀌지 않음)
 - 화면 흐름: ① 관심사 선택 → ② 구체적으로 입력 → ③ 학년 선택 → ④ 생성 중 → ⑤ 완성된 지문 + 신청 팝업
 
@@ -39,10 +39,10 @@ gocampus-trial/
 메인 사이트(gocampusedu) 하단 '지문 체험하기' 섹션만 아래처럼 고치면 됩니다.
 
 - 안내 문구: `자녀에게 제공될 샘플 지문과 문제들을 확인해 보세요` → `자녀에게 제공될 샘플 지문을 확인해 보세요`
-- '바로 확인하기' 링크: `https://naver.me/5HyfAn8S` → `https://gocampus-trial.netlify.app/?utm_source=main`
+- '바로 확인하기' 링크: `https://naver.me/5HyfAn8S` → `https://gocampusone.netlify.app/?utm_source=main`
 
 ```html
-<a href="https://gocampus-trial.netlify.app/?utm_source=main" class="...기존 클래스...">바로 확인하기</a>
+<a href="https://gocampusone.netlify.app/?utm_source=main" class="...기존 클래스...">바로 확인하기</a>
 ```
 
 체험 페이지 주소가 바뀌면 `site/index.html`의 `og:url`, `og:image` 주소도 같이 바꿔 주세요.
@@ -98,7 +98,7 @@ Netlify 사이트 설정 > **Environment variables**에 등록합니다.
 
 ### 실행 시간 제한
 
-Netlify 서버 함수는 요금제에 따라 실행 시간 제한(약 10~30초)이 있습니다. 기본 모델(`claude-haiku-5-5`)과 현재 분량 기준이면 보통 제한 안에 끝나지만, 더 큰 모델로 바꾸거나 분량을 늘렸을 때 '생성 시간이 길어지고 있어요' 오류가 잦다면 Netlify에 함수 실행 시간 연장을 요청하거나 모델·분량을 조정해 주세요.
+Netlify 일반 서버 함수는 약 10초가 지나면 중단됩니다. 지문 생성은 10초를 넘길 때가 많아서, `generate-passage.mjs`는 **스트리밍 응답**(실행 제한이 더 긴 방식)으로 결과를 보냅니다. AI 응답은 최대 25초(`AI_TIMEOUT_MS`)까지 기다립니다. 더 큰 모델로 바꾸거나 분량을 크게 늘려 '생성 시간이 길어지고 있어요' 오류가 잦아지면 모델·분량을 조정해 주세요.
 
 ## 6. 프롬프트 수정하기
 
@@ -109,7 +109,7 @@ Netlify 서버 함수는 요금제에 따라 실행 시간 제한(약 10~30초)�
 - **문체 예시** → `style-example.md` (주제는 따라 하지 않고 문체만 참고하도록 되어 있음)
 - **입력값 틀** → `passage-user.md` (`{{interest}}`, `{{detail}}`, `{{grade}}`, `{{paragraphs}}`, `{{chars}}`, `{{level}}` 사용 가능)
 
-AI 응답은 `{"title": "...", "paragraphs": ["...", "..."]}` 형식이어야 화면에 표시됩니다. 출력 형식 부분은 바꾸지 말아 주세요.
+AI는 결과를 `submit_passage` 도구(제목 `title`, 문단 목록 `paragraphs`)로 제출하도록 되어 있습니다. `passage-system.md`의 "거절"과 "출력 형식" 부분은 바꾸지 말아 주세요.
 
 ## 7. 체험 횟수
 

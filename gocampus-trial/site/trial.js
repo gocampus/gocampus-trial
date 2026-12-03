@@ -36,7 +36,8 @@
       signal: signal
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
-        if (!res.ok) {
+        // 지문 생성은 스트리밍 응답이라 실패해도 200으로 오고, 본문에 { code } 가 담겨 옴
+        if (!res.ok || (data && data.code && !data.title && !data.ok)) {
           var err = new Error(data.code || ('http_' + res.status));
           err.code = data.code || ('http_' + res.status);
           err.status = res.status;

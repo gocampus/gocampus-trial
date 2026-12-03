@@ -138,7 +138,25 @@ function originAllowed(req) {
 }
 
 // ---------- AI 호출 ----------
-async function callClaude({ system, user }) {
+// 결과를 '도구 입력' 형식으로 받아서, 지문 속 따옴표 등 때문에 JSON이 깨지는 일을 막습니다.
+const PASSAGE_TOOL = {
+  name: 'submit_passage',
+  description: '완성한 지문을 제출한다. 지문을 만들 수 없으면 refused를 true로 하고 reason만 채운다.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      refused: { type: 'boolean', description: '지문을 만들 수 없으면 true, 지문을 제출하면 false' },
+      reason: { type: 'string', enum: ['unsafe', 'unclear'], description: 'refused가 true일 때 거절 사유' },
+      title: { type: 'string', description: '지문 제목' },
+      paragraphs: { type: 'array', items: { type: 'string' }, description: '지문 문단 목록 (항목 하나가 문단 하나)' },
+    },
+    required: ['refused'],
+  },
+};
+
+const RETRY_STATUS = [408, 429, 500, 502, 503, 504, 529];
+
+async function callClaude({ system, user }, timeoutMs) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw Object.assign(new Error('missing ANTHROPIC_API_KEY'), { code: 'config' });
 
@@ -151,34 +169,67 @@ async function callClaude({ system, user }) {
     },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 2048,
+      max_tokens: 4096,
       system,
       messages: [{ role: 'user', content: user }],
+      tools: [PASSAGE_TOOL],
+      tool_choice: { type: 'tool', name: PASSAGE_TOOL.name },
     }),
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw Object.assign(new Error(`AI HTTP ${res.status}: ${detail.slice(0, 200)}`), { code: 'ai_error' });
+    throw Object.assign(new Error(`AI HTTP ${res.status}: ${detail.slice(0, 300)}`), {
+      code: 'ai_error',
+      detail: `http_${res.status}`,
+      retry: RETRY_STATUS.includes(res.status),
+    });
   }
-  const data = await res.json();
-  return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  return res.json();
 }
 
-function parsePassage(text) {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) throw Object.assign(new Error('no json in AI output'), { code: 'ai_format' });
-  const obj = JSON.parse(text.slice(start, end + 1));
-  if (obj.refused) return { refused: true, reason: obj.reason === 'unclear' ? 'unclear' : 'unsafe' };
+function parsePassage(data) {
+  const blocks = data?.content || [];
+  let obj = blocks.find((b) => b.type === 'tool_use' && b.name === PASSAGE_TOOL.name)?.input;
+
+  // 혹시 도구 대신 글로 답한 경우를 위한 예비 처리
+  if (!obj) {
+    const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    try { obj = JSON.parse(text.slice(start, end + 1)); } catch { obj = null; }
+  }
+  if (!obj) throw Object.assign(new Error(`no passage (stop_reason: ${data?.stop_reason})`), { code: 'ai_format', detail: 'format', retry: true });
+  if (obj.refused === true) return { refused: true, reason: obj.reason === 'unclear' ? 'unclear' : 'unsafe' };
 
   const title = cleanText(obj.title, 80);
   const paragraphs = Array.isArray(obj.paragraphs)
     ? obj.paragraphs.map((p) => String(p ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8)
     : [];
-  if (!title || !paragraphs.length) throw Object.assign(new Error('empty passage'), { code: 'ai_format' });
+  if (!title || !paragraphs.length) {
+    throw Object.assign(new Error(`empty passage (stop_reason: ${data?.stop_reason})`), { code: 'ai_format', detail: 'format', retry: true });
+  }
   return { title, paragraphs };
+}
+
+// 일시적인 오류(서버 혼잡, 형식 오류)는 시간이 남아 있으면 한 번 더 시도합니다.
+async function generateWithRetry(prompt) {
+  const started = Date.now();
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const remaining = AI_TIMEOUT_MS - (Date.now() - started);
+    if (remaining < 6000) break;
+    try {
+      return parsePassage(await callClaude(prompt, remaining));
+    } catch (e) {
+      lastError = e;
+      console.error(`generate attempt ${attempt} failed:`, e.code || e.name, e.message);
+      if (!e.retry || attempt === 2 || Date.now() - started > 12000) break;
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }
+  throw lastError || Object.assign(new Error('no time left'), { name: 'TimeoutError' });
 }
 
 // ---------- 핸들러 ----------
@@ -202,21 +253,52 @@ export default async (req, context) => {
     return json(500, { code: 'config' });
   }
 
-  try {
-    const text = await callClaude(buildPrompt(prompts, input));
-    const passage = parsePassage(text);
-    if (passage.refused) {
-      return json(422, { code: passage.reason === 'unclear' ? 'unclear_topic' : 'unsafe_topic' });
+  // AI 응답을 기다리는 부분은 스트리밍 응답으로 보냅니다.
+  // 일반 함수는 실행 제한이 약 10초라 긴 지문이 중간에 끊기지만, 스트리밍 응답은 더 오래 기다릴 수 있습니다.
+  return streamJson(async () => {
+    try {
+      const passage = await generateWithRetry(buildPrompt(prompts, input));
+      if (passage.refused) {
+        return { code: passage.reason === 'unclear' ? 'unclear_topic' : 'unsafe_topic' };
+      }
+      if (quota.commit) await quota.commit().catch(() => {});
+      return passage;
+    } catch (e) {
+      // 입력값(관심사 등)은 로그에 남기지 않습니다.
+      console.error('generate failed:', e.code || e.name, e.message);
+      if (e.name === 'TimeoutError') return { code: 'timeout' };
+      if (e.code === 'config') return { code: 'config' };
+      return { code: 'ai_error', detail: e.detail || 'unknown' };   // detail: 원인 확인용 (http_429, format 등)
     }
-    if (quota.commit) await quota.commit().catch(() => {});
-    return json(200, passage);
-  } catch (e) {
-    // 입력값(관심사 등)은 로그에 남기지 않습니다.
-    console.error('generate failed:', e.code || e.name, e.message);
-    if (e.name === 'TimeoutError') return json(504, { code: 'timeout' });
-    if (e.code === 'config') return json(500, { code: 'config' });
-    return json(502, { code: 'ai_error' });
-  }
+  });
 };
+
+/**
+ * 결과 JSON을 스트리밍으로 보냅니다.
+ * 바로 공백 한 칸을 보내 응답을 시작하고, 기다리는 동안 몇 초마다 공백을 보낸 뒤 마지막에 JSON을 보냅니다.
+ * (JSON 앞의 공백은 해석할 때 무시됩니다)
+ * 성공: { title, paragraphs } / 실패: { code }
+ */
+function streamJson(work) {
+  const enc = new TextEncoder();
+  let timer = null;
+  const body = new ReadableStream({
+    async start(controller) {
+      const push = (s) => { try { controller.enqueue(enc.encode(s)); } catch { /* 연결 끊김 */ } };
+      push(' ');
+      timer = setInterval(() => push(' '), 4000);
+      let out;
+      try { out = await work(); } catch { out = { code: 'ai_error' }; }
+      clearInterval(timer);
+      push(JSON.stringify(out));
+      try { controller.close(); } catch { /* 이미 닫힘 */ }
+    },
+    cancel() { clearInterval(timer); },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
 
 export const config = { path: '/api/generate' };
